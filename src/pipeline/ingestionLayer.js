@@ -2,7 +2,7 @@ import Papa from 'papaparse';
 import * as ss from 'simple-statistics';
 
 /**
- * Wraps PapaParse inside a promise.
+ * Wraps PapaParse inside a promise and utilizes a Web Worker to prevent UI hangs on large files.
  * @param {File} file 
  * @returns {Promise<Array<Object>>} rawData 
  */
@@ -11,6 +11,7 @@ export const parseCSVFile = (file) => {
         Papa.parse(file, {
             header: true,
             skipEmptyLines: true,
+            worker: true, // Offloads parsing to a background thread
             complete: (results) => {
                 if (results.errors.length > 0 && results.data.length === 0) {
                     reject(new Error("Failed to parse CSV."));
@@ -26,9 +27,7 @@ export const parseCSVFile = (file) => {
 };
 
 /**
- * Validates, cleans, and encodes a parsed dataset.
- * @param {Array<Object>} rawData Array of row objects
- * @returns {Object} { cleanedData, metadata }
+ * Stateful data pipeline that processes data in O(N).
  */
 export const processDataset = (rawData) => {
     if (!rawData || rawData.length === 0) {
@@ -39,7 +38,7 @@ export const processDataset = (rawData) => {
     const rowCount = rawData.length;
     const colCount = columns.length;
 
-    // Detect data types
+    // 1. Quick Data Type Detection (Scan top 100 rows)
     const dataTypes = {};
     columns.forEach(col => {
         dataTypes[col] = 'numeric'; // Assume numeric initially
@@ -54,60 +53,87 @@ export const processDataset = (rawData) => {
         }
     });
 
-    // Calculate distributions for imputation
-    const distributions = {};
+    // 2. Single-Pass Memory Efficient Scan for Imputations & Categoricals
+    const sums = {};
+    const numericCounts = {};
+    const blockCounts = {}; // For calculating modes
+
     columns.forEach(col => {
-        const values = rawData.map(row => row[col]).filter(v => v !== null && v !== undefined && v !== '');
         if (dataTypes[col] === 'numeric') {
-            const nums = values.map(Number);
+            sums[col] = 0;
+            numericCounts[col] = 0;
+        } else {
+            blockCounts[col] = {};
+        }
+    });
+
+    for (let i = 0; i < rowCount; i++) {
+        const row = rawData[i];
+        columns.forEach(col => {
+            const val = row[col];
+            if (val !== null && val !== undefined && val !== '') {
+                if (dataTypes[col] === 'numeric') {
+                    sums[col] += Number(val);
+                    numericCounts[col]++;
+                } else {
+                    blockCounts[col][val] = (blockCounts[col][val] || 0) + 1;
+                }
+            }
+        });
+    }
+
+    // 3. Finalize Distribution Math & Build Fast O(1) Label Encoders
+    const distributions = {};
+    const fastCategoryMaps = {};
+
+    columns.forEach(col => {
+        if (dataTypes[col] === 'numeric') {
             distributions[col] = {
-                mean: nums.length > 0 ? ss.mean(nums) : 0,
+                mean: numericCounts[col] > 0 ? sums[col] / numericCounts[col] : 0
             };
         } else {
-            const counts = {};
             let maxCount = 0;
             let mode = '';
-            values.forEach(v => {
-                counts[v] = (counts[v] || 0) + 1;
-                if (counts[v] > maxCount) {
-                    maxCount = counts[v];
-                    mode = v;
+            const allCats = Object.keys(blockCounts[col] || {});
+            const lookup = {};
+
+            allCats.forEach((cat, idx) => {
+                lookup[cat] = idx;
+                if (blockCounts[col][cat] > maxCount) {
+                    maxCount = blockCounts[col][cat];
+                    mode = cat;
                 }
             });
+
             distributions[col] = { mode: mode || 'Unknown' };
+            fastCategoryMaps[col] = lookup;
         }
     });
 
-    // Clean and Impute Missing Values Map Categoricals
-    const uniqueCategories = {};
-    columns.forEach(col => {
-        if (dataTypes[col] === 'categorical') {
-            uniqueCategories[col] = Array.from(new Set(rawData.map(row => row[col]).filter(Boolean)));
-        }
-    });
-
-    const cleanedData = rawData.map(row => {
+    // 4. Transform Output Data Efficiently
+    const cleanedData = new Array(rowCount);
+    for (let i = 0; i < rowCount; i++) {
+        const row = rawData[i];
         const newRow = { ...row };
+
         columns.forEach(col => {
-            const val = newRow[col];
+            let val = newRow[col];
             const isMissing = val === null || val === undefined || val === '';
 
             if (isMissing) {
-                newRow[col] = dataTypes[col] === 'numeric'
-                    ? distributions[col].mean.toString()
-                    : distributions[col].mode;
+                val = dataTypes[col] === 'numeric' ? distributions[col].mean : distributions[col].mode;
+                newRow[col] = val;
             }
 
-            // Encode Categorical Strings (Label Encoding as simple numeric value mapping for correlation/models later)
             if (dataTypes[col] === 'categorical') {
-                const categoryIdx = uniqueCategories[col].indexOf(newRow[col]);
-                newRow[`__enc_${col}`] = categoryIdx !== -1 ? categoryIdx : 0;
+                const mapIdx = fastCategoryMaps[col][val];
+                newRow[`__enc_${col}`] = mapIdx !== undefined ? mapIdx : 0;
             } else {
-                newRow[col] = Number(newRow[col]); // Cast string numbers to Number
+                newRow[col] = Number(val);
             }
         });
-        return newRow;
-    });
+        cleanedData[i] = newRow;
+    }
 
     const metadata = {
         rowCount,

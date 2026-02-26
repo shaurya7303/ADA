@@ -3,7 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import './Sidebar.css';
-import { LayoutDashboard, UploadCloud, LineChart, BrainCircuit, Lightbulb, UserRound, LogOut, Moon, Sun } from 'lucide-react';
+import { LayoutDashboard, UploadCloud, LineChart, BrainCircuit, Lightbulb, Database, Activity, UserRound, LogOut, Moon, Sun } from 'lucide-react';
 
 const Sidebar = () => {
     const { logout, user } = useAuth();
@@ -12,7 +12,9 @@ const Sidebar = () => {
     return (
         <aside className="sidebar">
             <div className="sidebar-brand">
-                <div className="brand-logo">ADA</div>
+                <div className="brand-logo">
+                    <img src="/ada-logo.png" alt="ADA Logo" />
+                </div>
                 <h2>Autonomous<br />Data Analyst</h2>
             </div>
 
@@ -41,6 +43,16 @@ const Sidebar = () => {
                     <li>
                         <NavLink to="/insights" className={({ isActive }) => isActive ? "active" : ""}>
                             <Lightbulb size={20} strokeWidth={1.5} /> Insights
+                        </NavLink>
+                    </li>
+                    <li>
+                        <NavLink to="/preprocessing" className={({ isActive }) => isActive ? "active" : ""}>
+                            <Database size={20} strokeWidth={1.5} /> Preprocessing
+                        </NavLink>
+                    </li>
+                    <li>
+                        <NavLink to="/eda" className={({ isActive }) => isActive ? "active" : ""}>
+                            <Activity size={20} strokeWidth={1.5} /> EDA Studio
                         </NavLink>
                     </li>
                 </ul>

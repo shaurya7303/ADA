@@ -20,12 +20,30 @@ const Intelligence = () => {
 
     const handleRunAnalysis = () => {
         setIsAnalyzing(true);
-        setTimeout(() => {
-            const target = targetVar === 'auto' ? null : targetVar;
-            const newResults = runAnalysis(dataset, metadata, target);
-            setAnalysisData(dataset, metadata, newResults);
-            setIsAnalyzing(false);
-        }, 100);
+
+        const worker = new Worker(new URL('../pipeline/dataWorker.js', import.meta.url), { type: 'module' });
+
+        worker.onmessage = (e) => {
+            const data = e.data;
+            if (data.status) return; // ignore status messages for now
+
+            if (data.error) {
+                console.error("Worker Error:", data.error);
+                setIsAnalyzing(false);
+                worker.terminate();
+                return;
+            }
+
+            if (data.success) {
+                const updatedResults = { ...analysisResults, modelResults: data.modelResults };
+                setAnalysisData(dataset, metadata, updatedResults);
+                setIsAnalyzing(false);
+                worker.terminate();
+            }
+        };
+
+        const target = targetVar === 'auto' ? null : targetVar;
+        worker.postMessage({ action: 'TRAIN', dataset, metadata, target });
     };
 
     // Flatten correlation matrix for Recharts ScatterPlot
@@ -79,7 +97,7 @@ const Intelligence = () => {
                     <h3 className="card-title"><Target className="inline-icon" /> Predictive Modeling</h3>
                 </div>
                 <div className="card-content p-4">
-                    <p className="text-muted mb-4">Select a target variable to automatically train a Random Forest model on your data.</p>
+                    <p className="text-muted mb-4">Select a target variable to automatically run an AutoML tournament across candidate algorithms.</p>
                     <div className="flex gap-4 items-end">
                         <div className="form-group flex-1">
                             <label className="text-xs font-semibold mb-1 block">Target Variable</label>
@@ -106,25 +124,76 @@ const Intelligence = () => {
 
                     {modelResults && (
                         <div className="mt-6 p-4 bg-gray-50 border rounded-lg dark:bg-gray-800 dark:border-gray-700">
-                            <h4 className="font-semibold mb-2">Training Results</h4>
-                            <div className="flex gap-8">
-                                <div>
-                                    <span className="text-xs text-muted block">Target</span>
-                                    <strong className="text-lg">{modelResults.target}</strong>
-                                </div>
-                                <div>
-                                    <span className="text-xs text-muted block">Algorithm</span>
-                                    <strong className="text-lg">Random Forest {modelResults.type}</strong>
-                                </div>
-                                <div>
-                                    <span className="text-xs text-muted block">{modelResults.metric.name}</span>
-                                    <strong className="text-lg text-green-600 dark:text-green-400">
-                                        {modelResults.type === 'Classification'
-                                            ? `${(modelResults.metric.value * 100).toFixed(1)}%`
-                                            : modelResults.metric.value.toFixed(3)}
-                                    </strong>
+                            <h4 className="font-semibold mb-2 flex items-center justify-between">
+                                AutoML Results: {modelResults.target}
+                                <span className="text-xs font-normal text-muted bg-[var(--border-color)] px-2 py-1 rounded border">
+                                    5-Fold Cross Validation
+                                </span>
+                            </h4>
+
+                            <div className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded p-4 mb-4">
+                                <h5 className="text-sm font-semibold text-emerald-800 dark:text-emerald-400 mb-2">🏆 Top Performing Model</h5>
+                                <div className="flex gap-8">
+                                    <div>
+                                        <span className="text-xs text-muted block">Algorithm</span>
+                                        <strong className="text-lg text-emerald-900 dark:text-emerald-300">{modelResults.bestModelName}</strong>
+                                    </div>
+                                    <div>
+                                        <span className="text-xs text-muted block">{modelResults.metric.name}</span>
+                                        <strong className="text-lg text-emerald-600 dark:text-emerald-400">
+                                            {modelResults.type === 'Classification' && modelResults.metric.name === 'Accuracy'
+                                                ? `${(modelResults.metric.value * 100).toFixed(1)}%`
+                                                : modelResults.metric.value.toFixed(3)}
+                                        </strong>
+                                    </div>
+                                    {modelResults.secondaryMetric && (
+                                        <div>
+                                            <span className="text-xs text-muted block">{modelResults.secondaryMetric.name}</span>
+                                            <strong className="text-lg text-emerald-600 dark:text-emerald-400">
+                                                {modelResults.type === 'Classification'
+                                                    ? `${(modelResults.secondaryMetric.value * 100).toFixed(1)}%`
+                                                    : modelResults.secondaryMetric.value.toFixed(3)}
+                                            </strong>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
+
+                            {modelResults.comparison && modelResults.comparison.length > 0 && (
+                                <div>
+                                    <h5 className="text-sm font-semibold mb-2 text-muted">Model Comparison</h5>
+                                    <div className="overflow-x-auto rounded border border-[var(--border-color)] bg-[var(--card-bg)]">
+                                        <table className="w-full text-left text-sm whitespace-nowrap">
+                                            <thead className="bg-[var(--bg-color)] text-muted">
+                                                <tr>
+                                                    <th className="p-2 font-semibold text-xs border-b">Algorithm</th>
+                                                    <th className="p-2 font-semibold text-xs border-b">{modelResults.metric.name}</th>
+                                                    {modelResults.secondaryMetric && <th className="p-2 font-semibold text-xs border-b">{modelResults.secondaryMetric.name}</th>}
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {modelResults.comparison.map((model, idx) => (
+                                                    <tr key={idx} className="border-b last:border-0 hover:bg-[var(--bg-color)] transition-colors">
+                                                        <td className="p-2">{model.name} {model.name === modelResults.bestModelName && '🏆'}</td>
+                                                        <td className="p-2">
+                                                            {modelResults.type === 'Classification'
+                                                                ? `${(model.primaryScore * 100).toFixed(1)}%`
+                                                                : model.primaryScore.toFixed(3)}
+                                                        </td>
+                                                        {modelResults.secondaryMetric && (
+                                                            <td className="p-2">
+                                                                {modelResults.type === 'Classification'
+                                                                    ? `${(model.secondaryScore * 100).toFixed(1)}%`
+                                                                    : model.secondaryScore.toFixed(3)}
+                                                            </td>
+                                                        )}
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>

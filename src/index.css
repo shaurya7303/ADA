@@ -1,17 +1,22 @@
 :root {
-  /* Light Theme */
-  --bg-color: #f8fafc;
-  --card-bg: #ffffff;
-  --text-main: #1e293b;
-  --text-muted: #64748b;
-  --accent-light: #4ade80;
-  --accent-main: #22c55e;
-  --accent-dark: #16a34a;
-  --border-color: #e2e8f0;
-  --shadow-soft: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+  /* Light Theme - Modern Aesthetic */
+  --bg-color: #f1f5f9;
+  --card-bg: rgba(255, 255, 255, 0.85);
+  /* Glass Base */
+  --text-main: #0f172a;
+  --text-muted: #475569;
+  --accent-light: #22c55e;
+  --accent-main: #16a34a;
+  --accent-dark: #15803d;
+  --border-color: rgba(203, 213, 225, 0.6);
+  --shadow-soft: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
 
-  font-family: 'Inter', system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
+  /* Glassmorphism Variables */
+  --glass-blur: blur(12px);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.5);
+
+  font-family: 'Outfit', system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.6;
   font-weight: 400;
   color: var(--text-main);
   background-color: var(--bg-color);
@@ -22,15 +27,20 @@
 }
 
 [data-theme="dark"] {
-  --bg-color: #0f172a;
-  --card-bg: #1e293b;
+  /* Dark Theme - Premium Deep Blue */
+  --bg-color: #020617;
+  --card-bg: rgba(15, 23, 42, 0.7);
+  /* Glass Base */
   --text-main: #f8fafc;
   --text-muted: #94a3b8;
-  --accent-light: #86efac;
+  --accent-light: #4ade80;
   --accent-main: #22c55e;
   --accent-dark: #16a34a;
-  --border-color: #334155;
-  --shadow-soft: 0 4px 6px -1px rgba(0, 0, 0, 0.2), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+  --border-color: rgba(51, 65, 85, 0.6);
+  --shadow-soft: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -4px rgba(0, 0, 0, 0.2);
+
+  /* Dark Glassmorphism */
+  --glass-border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
 * {
@@ -71,30 +81,47 @@ button {
   border-radius: 8px;
   border: 1px solid transparent;
   padding: 0.6em 1.2em;
-  font-size: 1em;
+  font-size: 0.95em;
   font-weight: 500;
   font-family: inherit;
   background-color: var(--card-bg);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 button:hover {
-  border-color: var(--accent-main);
-  color: var(--accent-main);
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 6px 15px -3px rgba(0, 0, 0, 0.1);
+}
+
+button:active {
+  transform: translateY(0) scale(0.98);
 }
 
 button:focus,
 button:focus-visible {
-  outline: 4px auto var(--accent-light);
+  outline: 2px solid var(--accent-main);
+  outline-offset: 2px;
 }
 
 .card {
   background-color: var(--card-bg);
-  border-radius: 12px;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-radius: 16px;
   box-shadow: var(--shadow-soft);
   padding: 1.5rem;
-  border: 1px solid var(--border-color);
+  border: var(--glass-border);
+  transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+.card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  border-color: var(--accent-light);
 }
 
 @keyframes spin {

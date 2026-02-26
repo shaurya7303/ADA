@@ -10,6 +10,8 @@ import Analysis from './pages/Analysis';
 import Intelligence from './pages/Intelligence';
 import Insights from './pages/Insights';
 import Profile from './pages/Profile';
+import EDAStudio from './pages/EDAStudio';
+import Preprocessing from './pages/Preprocessing';
 import Login from './pages/Login';
 import Register from './pages/Register';
 
@@ -51,6 +53,8 @@ const AppRoutes = () => {
                                 <Route path="intelligence" element={<Intelligence />} />
                                 <Route path="insights" element={<Insights />} />
                                 <Route path="profile" element={<Profile />} />
+                                <Route path="preprocessing" element={<Preprocessing />} />
+                                <Route path="eda" element={<EDAStudio />} />
                             </Route>
 
                             {/* Catch all */}

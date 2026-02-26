@@ -1,7 +1,7 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 
 const AuthContext = createContext(null);
-const API_URL = 'http://localhost:5000/api/auth';
+const API_URL = '/api/auth';
 
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
@@ -10,13 +10,20 @@ export const AuthProvider = ({ children }) => {
     useEffect(() => {
         const verifySession = async () => {
             const token = localStorage.getItem('ada_jwt_token');
-            const storedUser = localStorage.getItem('ada_user_data');
-
-            if (token && storedUser) {
-                setUser(JSON.parse(storedUser));
-            } else {
-                localStorage.removeItem('ada_jwt_token');
-                localStorage.removeItem('ada_user_data');
+            if (token) {
+                try {
+                    const response = await fetch(`${API_URL}/me`, {
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    if (response.ok) {
+                        const data = await response.json();
+                        setUser(data.user);
+                    } else {
+                        localStorage.removeItem('ada_jwt_token');
+                    }
+                } catch (e) {
+                    localStorage.removeItem('ada_jwt_token');
+                }
             }
             setIsLoading(false);
         };
@@ -37,7 +44,6 @@ export const AuthProvider = ({ children }) => {
         }
 
         localStorage.setItem('ada_jwt_token', data.token);
-        localStorage.setItem('ada_user_data', JSON.stringify(data.user));
         setUser(data.user);
         return data.user;
     };
@@ -58,7 +64,7 @@ export const AuthProvider = ({ children }) => {
         return true;
     };
 
-    const updateProfile = async (newName, newEmail) => {
+    const updateProfile = async (newName, newEmail, newAvatar) => {
         const token = localStorage.getItem('ada_jwt_token');
         if (!token) throw new Error("Not authenticated");
 
@@ -68,7 +74,7 @@ export const AuthProvider = ({ children }) => {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
             },
-            body: JSON.stringify({ name: newName, email: newEmail })
+            body: JSON.stringify({ name: newName, email: newEmail, avatar: newAvatar })
         });
 
         const data = await response.json();
@@ -78,7 +84,6 @@ export const AuthProvider = ({ children }) => {
         }
 
         localStorage.setItem('ada_jwt_token', data.token);
-        localStorage.setItem('ada_user_data', JSON.stringify(data.user));
         setUser(data.user);
         return data.user;
     };
@@ -86,7 +91,6 @@ export const AuthProvider = ({ children }) => {
     const logout = () => {
         setUser(null);
         localStorage.removeItem('ada_jwt_token');
-        localStorage.removeItem('ada_user_data');
     };
 
     return (

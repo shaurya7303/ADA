@@ -1,0 +1,8 @@
+RangeError: column indices are out of range
+    at checkColumnIndices (D:\ADA\node_modules\ml-matrix\matrix.js:1013:13)
+    at new MatrixColumnSelectionView (D:\ADA\node_modules\ml-matrix\matrix.js:3375:5)
+    at RandomForestRegression.train (D:\ADA\node_modules\ml-random-forest\random-forest.js:352:20)
+    at file:///D:/ADA/test_ml.js:15:11
+    at ModuleJob.run (node:internal/modules/esm/module_job:345:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:665:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)

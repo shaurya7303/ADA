@@ -63,7 +63,7 @@ const Dashboard = () => {
                         </div>
                         <div className="model-metric">
                             <span className="metric-label">Model Type</span>
-                            <span className="metric-data">Random Forest {analysisResults.modelResults.type}</span>
+                            <span className="metric-data">{analysisResults.modelResults.bestModelName}</span>
                         </div>
                         <div className="model-metric">
                             <span className="metric-label">{analysisResults.modelResults.metric.name}</span>

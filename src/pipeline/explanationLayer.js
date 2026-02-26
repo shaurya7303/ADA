@@ -20,10 +20,10 @@ export const generateExplanation = (results, metadata) => {
 
     // 3. Model Interpretation
     if (modelResults) {
-        report.push(`\n### Predictive Intelligence\nA Random Forest ${modelResults.type.toLowerCase()} algorithm was trained to predict **${modelResults.target}**. `);
+        report.push(`\n### Predictive Intelligence\nA ${modelResults.bestModelName || 'Predictive'} algorithm was trained to predict **${modelResults.target}**. `);
 
         if (modelResults.type === 'Classification') {
-            report.push(`The model achieved an **Accuracy of ${(modelResults.metric.value * 100).toFixed(1)}%**. `);
+            report.push(`The model achieved an **${modelResults.metric.name} of ${(modelResults.metric.value * 100).toFixed(1)}%**. `);
             if (modelResults.metric.value > 0.8) {
                 report.push(`*Business Implication: The features provided have strong predictive power for categorizing ${modelResults.target}, indicating clear underlying patterns.*`);
             } else {

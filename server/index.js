@@ -3,10 +3,13 @@ import cors from 'cors';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import db from './database.js';
+import edaEngine from './edaEngine.js';
+import preprocessingEngine from './preprocessingEngine.js';
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 const PORT = 5000;
 const JWT_SECRET = 'ada-super-secret-key-for-local-dev';
@@ -68,8 +71,24 @@ app.post('/api/auth/login', (req, res) => {
             { expiresIn: '24h' }
         );
 
-        res.json({ token, user: { id: user.id, name: user.name, email: user.email } });
+        res.json({ token, user: { id: user.id, name: user.name, email: user.email, avatar: user.avatar } });
     });
+});
+
+// Get Current User (Me)
+app.get('/api/auth/me', (req, res) => {
+    const token = req.headers.authorization?.split(' ')[1];
+    if (!token) return res.status(401).json({ error: 'Unauthorized' });
+
+    try {
+        const decoded = jwt.verify(token, JWT_SECRET);
+        db.get(`SELECT id, name, email, avatar FROM users WHERE id = ?`, [decoded.id], (err, user) => {
+            if (err || !user) return res.status(404).json({ error: 'User not found' });
+            res.json({ user });
+        });
+    } catch (error) {
+        res.status(401).json({ error: 'Invalid token' });
+    }
 });
 
 // Update Profile
@@ -79,9 +98,9 @@ app.put('/api/auth/profile', (req, res) => {
 
     try {
         const decoded = jwt.verify(token, JWT_SECRET);
-        const { name, email } = req.body;
+        const { name, email, avatar } = req.body;
 
-        db.run(`UPDATE users SET name = ?, email = ? WHERE id = ?`, [name, email, decoded.id], function (err) {
+        db.run(`UPDATE users SET name = ?, email = ?, avatar = ? WHERE id = ?`, [name, email, avatar, decoded.id], function (err) {
             if (err) {
                 console.error(err);
                 if (err.message.includes('UNIQUE constraint failed')) {
@@ -97,11 +116,45 @@ app.put('/api/auth/profile', (req, res) => {
                 { expiresIn: '24h' }
             );
 
-            res.json({ token: newToken, user: { id: decoded.id, name, email } });
+            res.json({ token: newToken, user: { id: decoded.id, name, email, avatar } });
         });
     } catch (error) {
         console.error(error);
         res.status(401).json({ error: 'Invalid or expired token' });
+    }
+});
+
+// Post EDA Analytics Route
+app.post('/api/eda', (req, res) => {
+    try {
+        const { dataset, config } = req.body;
+
+        if (!dataset || !config) {
+            return res.status(400).json({ error: 'Missing dataset or EDA configuration payload.' });
+        }
+
+        const result = edaEngine.run_eda(dataset, config);
+        res.json(result);
+    } catch (err) {
+        console.error("EDA Engine Error:", err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Post Preprocessing Engine Route
+app.post('/api/preprocess', (req, res) => {
+    try {
+        const { dataset, config } = req.body;
+
+        if (!dataset || !config) {
+            return res.status(400).json({ error: 'Missing dataset or Preprocessing configuration payload.' });
+        }
+
+        const result = preprocessingEngine.run_pipeline(dataset, config);
+        res.json(result);
+    } catch (err) {
+        console.error("Preprocessing Engine Error:", err);
+        res.status(500).json({ error: err.message });
     }
 });
 

@@ -2,8 +2,6 @@ import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../contexts/DataContext';
 import { UploadCloud, CheckCircle, Loader2, AlertCircle } from 'lucide-react';
-import { parseCSVFile, processDataset } from '../pipeline/ingestionLayer';
-import { runAnalysis } from '../pipeline/orchestrator';
 import './Pages.css';
 
 const UploadData = () => {
@@ -11,6 +9,7 @@ const UploadData = () => {
     const navigate = useNavigate();
 
     const [isLoading, setIsLoading] = useState(false);
+    const [loadingMessage, setLoadingMessage] = useState("Cleaning, encoding, and computing models...");
     const [errorMsg, setErrorMsg] = useState(null);
     const [successMsg, setSuccessMsg] = useState(null);
     const fileInputRef = useRef(null);
@@ -27,29 +26,50 @@ const UploadData = () => {
         setErrorMsg(null);
         setSuccessMsg(null);
 
-        try {
-            const rawData = await parseCSVFile(file);
-            const { cleanedData, metadata: meta } = processDataset(rawData);
+        // Instantiate Web Worker dynamically with Vite
+        const worker = new Worker(new URL('../pipeline/dataWorker.js', import.meta.url), { type: 'module' });
 
-            // Immediately run a baseline analysis
-            const results = runAnalysis(cleanedData, meta);
+        worker.onmessage = (e) => {
+            const data = e.data;
 
-            // Save to global context
-            setAnalysisData(cleanedData, meta, results);
+            if (data.status) {
+                setLoadingMessage(data.status);
+                return;
+            }
 
-            setSuccessMsg("Dataset loaded successfully!");
+            if (data.error) {
+                console.error("Worker Error:", data.error);
+                setErrorMsg(data.error);
+                setIsLoading(false);
+                worker.terminate();
+                return;
+            }
 
-            // Redirect to Analysis page after brief delay
-            setTimeout(() => {
-                navigate('/analysis');
-            }, 1000);
+            if (data.success) {
+                // Save to global context
+                setAnalysisData(data.cleanedData, data.metadata, data.analysisResults);
 
-        } catch (error) {
-            console.error("Data Processing Error:", error);
-            setErrorMsg(error.message || "Failed to process the dataset. Please ensure it's a valid tabular format.");
-        } finally {
+                setSuccessMsg("Dataset loaded successfully!");
+
+                // Redirect to Analysis page after brief delay
+                setTimeout(() => {
+                    setIsLoading(false);
+                    navigate('/analysis');
+                }, 1000);
+
+                worker.terminate();
+            }
+        };
+
+        worker.onerror = (err) => {
+            console.error("Fatal Worker Error:", err);
+            setErrorMsg("A fatal error occurred computing models. Please try a simpler file.");
             setIsLoading(false);
-        }
+            worker.terminate();
+        };
+
+        // Pass the file down to the designated background thread
+        worker.postMessage({ file });
     };
 
     const handleFileUpload = (event) => {
@@ -91,7 +111,7 @@ const UploadData = () => {
                     <div className="upload-content">
                         <Loader2 size={48} className="upload-icon spin" />
                         <h3>Processing Data...</h3>
-                        <p>Cleaning, encoding, and building statistical models.</p>
+                        <p>{loadingMessage}</p>
                     </div>
                 ) : (
                     <div className="upload-content">
