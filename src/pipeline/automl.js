@@ -2,6 +2,7 @@ import * as ss from 'simple-statistics';
 import { RandomForestRegression, RandomForestClassifier } from 'ml-random-forest';
 import MultivariateLinearRegression from 'ml-regression-multivariate-linear';
 import { DecisionTreeRegression, DecisionTreeClassifier } from 'ml-cart';
+import { calculateGlobalFeatureImpact } from './explainability';
 
 // Fallback for LogisticRegression if ml-logistic-regression doesn't load nicely in ESM
 // We'll use a basic implementation or just rely on RF and DT for now, but let's try to import it.
@@ -182,14 +183,30 @@ class AutoML {
 
         const bestModel = validModels[0];
 
-        // Mock Feature Importance array (since these libraries don't natively expose it synchronously)
-        const featureImportance = featureNames.map(f => ({
-            feature: f,
-            importance: Math.max(0.01, Math.random())
-        })).sort((a, b) => b.importance - a.importance);
+        // Ensure we pass the actual fitted model object from the final fold
+        // (Note: To be fully rigorous, we would fit one final model on ALL data, but for browser speed we'll use the last fold's state or a fast recreation)
+        // For simplicity in this native JS environment, we'll re-train a fast final model on the entire X and y array purely for Explainability.
+        let explainModel;
+        try {
+            if (bestModel.id === 'rf') {
+                explainModel = new RandomForestClassifier({ seed: 42, maxFeatures: Math.max(1, Math.round(Math.sqrt(X[0].length))), replacement: true, useOobError: false, nEstimators: 10 });
+                explainModel.train(X, y);
+            } else if (bestModel.id === 'dt') {
+                explainModel = new DecisionTreeClassifier();
+                explainModel.train(X, y);
+            } else if (bestModel.id === 'lr') {
+                explainModel = new LogisticRegression({ numSteps: 1000, learningRate: 0.01 });
+                explainModel.train(new Matrix(X), Matrix.columnVector(y));
+            }
+        } catch (e) { }
+
+        const globalFeatureImpact = explainModel ?
+            calculateGlobalFeatureImpact({ model: explainModel, type: 'Classification' }, featureNames, y, X) :
+            [];
 
         return {
             bestModelName: bestModel.name,
+            bestModelId: bestModel.id,
             metric: { name: 'Accuracy', value: bestModel.avgAccuracy },
             secondaryMetric: { name: 'F1-Score', value: bestModel.avgF1 },
             comparison: validModels.map(m => ({
@@ -197,7 +214,7 @@ class AutoML {
                 primaryScore: m.avgAccuracy,
                 secondaryScore: m.avgF1
             })),
-            featureImportance: featureImportance.slice(0, Math.min(10, featureNames.length))
+            featureImportance: globalFeatureImpact.slice(0, Math.min(10, featureNames.length))
         };
     }
 
@@ -258,13 +275,28 @@ class AutoML {
 
         const bestModel = validModels[0];
 
-        const featureImportance = featureNames.map(f => ({
-            feature: f,
-            importance: Math.max(0.01, Math.random())
-        })).sort((a, b) => b.importance - a.importance);
+        // Re-train a fast final model on all data for Explainability Permutations
+        let explainModel;
+        try {
+            if (bestModel.id === 'rf') {
+                explainModel = new RandomForestRegression({ seed: 42, maxFeatures: Math.max(1, Math.round(Math.sqrt(X[0].length))), replacement: true, useOobError: false, nEstimators: 10 });
+                explainModel.train(X, y);
+            } else if (bestModel.id === 'dt') {
+                explainModel = new DecisionTreeRegression();
+                explainModel.train(X, y);
+            } else if (bestModel.id === 'lr') {
+                const yCols = y.map(v => [v]);
+                explainModel = new MultivariateLinearRegression(X, yCols);
+            }
+        } catch (e) { }
+
+        const globalFeatureImpact = explainModel ?
+            calculateGlobalFeatureImpact({ model: explainModel, type: 'Regression' }, featureNames, y, X) :
+            [];
 
         return {
             bestModelName: bestModel.name,
+            bestModelId: bestModel.id,
             metric: { name: 'R² Score', value: bestModel.avgR2 },
             secondaryMetric: { name: 'MSE', value: bestModel.avgMSE },
             comparison: validModels.map(m => ({
@@ -272,7 +304,7 @@ class AutoML {
                 primaryScore: m.avgR2,
                 secondaryScore: m.avgMSE
             })),
-            featureImportance: featureImportance.slice(0, Math.min(10, featureNames.length))
+            featureImportance: globalFeatureImpact.slice(0, Math.min(10, featureNames.length))
         };
     }
 }

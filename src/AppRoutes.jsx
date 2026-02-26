@@ -12,6 +12,7 @@ import Insights from './pages/Insights';
 import Profile from './pages/Profile';
 import EDAStudio from './pages/EDAStudio';
 import Preprocessing from './pages/Preprocessing';
+import AnomalyDashboard from './pages/AnomalyDashboard';
 import Login from './pages/Login';
 import Register from './pages/Register';
 
@@ -51,6 +52,7 @@ const AppRoutes = () => {
                                 <Route path="upload" element={<UploadData />} />
                                 <Route path="analysis" element={<Analysis />} />
                                 <Route path="intelligence" element={<Intelligence />} />
+                                <Route path="anomaly" element={<AnomalyDashboard />} />
                                 <Route path="insights" element={<Insights />} />
                                 <Route path="profile" element={<Profile />} />
                                 <Route path="preprocessing" element={<Preprocessing />} />

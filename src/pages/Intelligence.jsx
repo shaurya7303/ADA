@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useData } from '../contexts/DataContext';
-import { BrainCircuit, Target, Activity, Play, Loader2 } from 'lucide-react';
+import { BrainCircuit, Target, Activity, Play, Loader2, History, RotateCcw } from 'lucide-react';
 import { ResponsiveContainer, ScatterChart, Scatter, XAxis, YAxis, ZAxis, Tooltip, Cell } from 'recharts';
 import { runAnalysis } from '../pipeline/orchestrator';
 import './Pages.css';
@@ -10,6 +10,18 @@ const Intelligence = () => {
     const { dataset, metadata, analysisResults, setAnalysisData } = useData();
     const [targetVar, setTargetVar] = useState('auto');
     const [isAnalyzing, setIsAnalyzing] = useState(false);
+    const [experimentHistory, setExperimentHistory] = useState([]);
+    const [showHistory, setShowHistory] = useState(false);
+
+    React.useEffect(() => {
+        // Fetch experiment history on mount
+        fetch('/api/experiments')
+            .then(res => res.json())
+            .then(data => {
+                if (data.experiments) setExperimentHistory(data.experiments);
+            })
+            .catch(err => console.error("Error fetching experiments:", err));
+    }, []);
 
     if (!dataset) {
         return <Navigate to="/upload" replace />;
@@ -39,6 +51,24 @@ const Intelligence = () => {
                 setAnalysisData(dataset, metadata, updatedResults);
                 setIsAnalyzing(false);
                 worker.terminate();
+
+                // Push experiment to Backend
+                fetch('/api/experiments', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        targetVariable: data.modelResults.target,
+                        bestModel: data.modelResults.bestModelName,
+                        modelType: data.modelResults.type,
+                        metrics: data.modelResults.metric,
+                        metadata: { rows: metadata.rowCount, features: metadata.featureCount },
+                        explanation: data.modelResults.featureImportance
+                    })
+                })
+                    .then(() => fetch('/api/experiments'))
+                    .then(res => res.json())
+                    .then(d => { if (d.experiments) setExperimentHistory(d.experiments); })
+                    .catch(err => console.error("Experiment Tracking Error:", err));
             }
         };
 
@@ -120,12 +150,76 @@ const Intelligence = () => {
                             {isAnalyzing ? <Loader2 size={16} className="spin" /> : <Play size={16} />}
                             {isAnalyzing ? 'Training Model...' : 'Train Model'}
                         </button>
+                        <button
+                            className="bg-[var(--bg-color)] border border-[var(--border-color)] text-[var(--text-main)] px-4 py-2 rounded font-semibold hover:border-[var(--accent-main)] flex items-center gap-2 transition-colors h-[42px]"
+                            onClick={() => setShowHistory(!showHistory)}
+                        >
+                            <History size={16} /> History
+                        </button>
                     </div>
+
+                    {showHistory && (
+                        <div className="mt-6 p-4 border border-[var(--border-color)] bg-[var(--bg-color)] rounded-lg shadow-inner">
+                            <h4 className="font-semibold mb-4 flex items-center gap-2">
+                                <History size={18} className="text-[var(--accent-main)]" />
+                                Experiment Tracking Log (SQLite)
+                            </h4>
+                            {experimentHistory.length === 0 ? (
+                                <p className="text-sm text-muted">No previous experiments found. Run a tournament to start logging!</p>
+                            ) : (
+                                <div className="space-y-3 max-h-64 overflow-y-auto pr-2">
+                                    {experimentHistory.map(exp => {
+                                        let metricDisplay = 'N/A';
+                                        if (exp.metrics_json?.value) {
+                                            metricDisplay = exp.model_type === 'Classification'
+                                                ? `${(exp.metrics_json.value * 100).toFixed(1)}%`
+                                                : exp.metrics_json.value.toFixed(3);
+                                        }
+
+                                        return (
+                                            <div key={exp.id} className="flex-between p-3 border border-[var(--border-color)] bg-[var(--card-bg)] rounded hover:border-[var(--accent-light)] transition-colors group">
+                                                <div>
+                                                    <div className="font-medium text-sm text-[var(--text-main)]">Target: {exp.target_variable}</div>
+                                                    <div className="text-xs text-muted mt-1 flex items-center gap-3">
+                                                        <span>{new Date(exp.timestamp).toLocaleString()}</span>
+                                                        <span className="px-2 bg-[var(--bg-color)] border border-[var(--border-color)] rounded text-xs">{exp.best_model}</span>
+                                                        <span>{exp.metrics_json?.name || 'Metric'}: {metricDisplay}</span>
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    className="text-xs flex items-center gap-1 bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-300 px-3 py-1.5 rounded border border-purple-200 dark:border-purple-800 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap"
+                                                    title="Reload Historical Run into Main View"
+                                                    onClick={() => {
+                                                        const reconstructedModelResults = {
+                                                            target: exp.target_variable,
+                                                            bestModelName: exp.best_model,
+                                                            type: exp.model_type,
+                                                            metric: exp.metrics_json,
+                                                            featureImportance: exp.explanation_json,
+                                                            isHistoricalReplay: true
+                                                        };
+                                                        setAnalysisData(dataset, metadata, { ...analysisResults, modelResults: reconstructedModelResults });
+                                                    }}
+                                                >
+                                                    <RotateCcw size={14} /> Reload Run
+                                                </button>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {modelResults && (
                         <div className="mt-6 p-4 bg-gray-50 border rounded-lg dark:bg-gray-800 dark:border-gray-700">
                             <h4 className="font-semibold mb-2 flex items-center justify-between">
-                                AutoML Results: {modelResults.target}
+                                <div className="flex items-center gap-2">
+                                    AutoML Results: {modelResults.target}
+                                    {modelResults.isHistoricalReplay && (
+                                        <span className="text-xs bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300 px-2 py-0.5 rounded border border-purple-200 dark:border-purple-800">Historical Replay</span>
+                                    )}
+                                </div>
                                 <span className="text-xs font-normal text-muted bg-[var(--border-color)] px-2 py-1 rounded border">
                                     5-Fold Cross Validation
                                 </span>
@@ -159,41 +253,66 @@ const Intelligence = () => {
                                 </div>
                             </div>
 
-                            {modelResults.comparison && modelResults.comparison.length > 0 && (
-                                <div>
-                                    <h5 className="text-sm font-semibold mb-2 text-muted">Model Comparison</h5>
-                                    <div className="overflow-x-auto rounded border border-[var(--border-color)] bg-[var(--card-bg)]">
-                                        <table className="w-full text-left text-sm whitespace-nowrap">
-                                            <thead className="bg-[var(--bg-color)] text-muted">
-                                                <tr>
-                                                    <th className="p-2 font-semibold text-xs border-b">Algorithm</th>
-                                                    <th className="p-2 font-semibold text-xs border-b">{modelResults.metric.name}</th>
-                                                    {modelResults.secondaryMetric && <th className="p-2 font-semibold text-xs border-b">{modelResults.secondaryMetric.name}</th>}
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {modelResults.comparison.map((model, idx) => (
-                                                    <tr key={idx} className="border-b last:border-0 hover:bg-[var(--bg-color)] transition-colors">
-                                                        <td className="p-2">{model.name} {model.name === modelResults.bestModelName && '🏆'}</td>
-                                                        <td className="p-2">
-                                                            {modelResults.type === 'Classification'
-                                                                ? `${(model.primaryScore * 100).toFixed(1)}%`
-                                                                : model.primaryScore.toFixed(3)}
-                                                        </td>
-                                                        {modelResults.secondaryMetric && (
+                            <div className="flex flex-col lg:flex-row gap-6">
+                                {modelResults.comparison && modelResults.comparison.length > 0 && (
+                                    <div className="flex-1">
+                                        <h5 className="text-sm font-semibold mb-2 text-muted">Model Comparison</h5>
+                                        <div className="overflow-x-auto rounded border border-[var(--border-color)] bg-[var(--card-bg)]">
+                                            <table className="w-full text-left text-sm whitespace-nowrap">
+                                                <thead className="bg-[var(--bg-color)] text-muted">
+                                                    <tr>
+                                                        <th className="p-2 font-semibold text-xs border-b">Algorithm</th>
+                                                        <th className="p-2 font-semibold text-xs border-b">{modelResults.metric.name}</th>
+                                                        {modelResults.secondaryMetric && <th className="p-2 font-semibold text-xs border-b">{modelResults.secondaryMetric.name}</th>}
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {modelResults.comparison.map((model, idx) => (
+                                                        <tr key={idx} className="border-b last:border-0 hover:bg-[var(--bg-color)] transition-colors">
+                                                            <td className="p-2">{model.name} {model.name === modelResults.bestModelName && '🏆'}</td>
                                                             <td className="p-2">
                                                                 {modelResults.type === 'Classification'
-                                                                    ? `${(model.secondaryScore * 100).toFixed(1)}%`
-                                                                    : model.secondaryScore.toFixed(3)}
+                                                                    ? `${(model.primaryScore * 100).toFixed(1)}%`
+                                                                    : model.primaryScore.toFixed(3)}
                                                             </td>
-                                                        )}
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
+                                                            {modelResults.secondaryMetric && (
+                                                                <td className="p-2">
+                                                                    {modelResults.type === 'Classification'
+                                                                        ? `${(model.secondaryScore * 100).toFixed(1)}%`
+                                                                        : model.secondaryScore.toFixed(3)}
+                                                                </td>
+                                                            )}
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
                                     </div>
-                                </div>
-                            )}
+                                )}
+
+                                {/* Global Feature Impact Section */}
+                                {modelResults.featureImportance && modelResults.featureImportance.length > 0 && (
+                                    <div className="flex-1">
+                                        <h5 className="text-sm font-semibold mb-2 text-muted">Global Feature Impact (SHAP Proxy)</h5>
+                                        <div className="p-4 rounded border border-[var(--border-color)] bg-[var(--card-bg)]">
+                                            {modelResults.featureImportance.map((fi, idx) => (
+                                                <div key={idx} className="mb-3 last:mb-0">
+                                                    <div className="flex-between text-sm mb-1">
+                                                        <span className="font-medium text-[var(--text-main)] truncate max-w-[200px]" title={fi.feature}>{fi.feature}</span>
+                                                        <span className="text-muted ml-2">{fi.impactPercentage.toFixed(1)}%</span>
+                                                    </div>
+                                                    <div className="w-full bg-[var(--border-color)] rounded-full h-2 overflow-hidden">
+                                                        <div
+                                                            className="bg-[var(--accent-main)] h-2 rounded-full"
+                                                            style={{ width: `${fi.impactPercentage}%` }}
+                                                        ></div>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     )}
                 </div>

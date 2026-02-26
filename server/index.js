@@ -5,6 +5,8 @@ import bcrypt from 'bcryptjs';
 import db from './database.js';
 import edaEngine from './edaEngine.js';
 import preprocessingEngine from './preprocessingEngine.js';
+import experimentTrackerRouter from './experiment_tracker.js';
+import taskManagerRouter from './task_manager.js';
 
 const app = express();
 app.use(cors());
@@ -124,39 +126,11 @@ app.put('/api/auth/profile', (req, res) => {
     }
 });
 
-// Post EDA Analytics Route
-app.post('/api/eda', (req, res) => {
-    try {
-        const { dataset, config } = req.body;
+// Background Task Queue Router
+app.use('/api/tasks', taskManagerRouter);
 
-        if (!dataset || !config) {
-            return res.status(400).json({ error: 'Missing dataset or EDA configuration payload.' });
-        }
-
-        const result = edaEngine.run_eda(dataset, config);
-        res.json(result);
-    } catch (err) {
-        console.error("EDA Engine Error:", err);
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// Post Preprocessing Engine Route
-app.post('/api/preprocess', (req, res) => {
-    try {
-        const { dataset, config } = req.body;
-
-        if (!dataset || !config) {
-            return res.status(400).json({ error: 'Missing dataset or Preprocessing configuration payload.' });
-        }
-
-        const result = preprocessingEngine.run_pipeline(dataset, config);
-        res.json(result);
-    } catch (err) {
-        console.error("Preprocessing Engine Error:", err);
-        res.status(500).json({ error: err.message });
-    }
-});
+// Experiment Tracker Route
+app.use('/api/experiments', experimentTrackerRouter);
 
 // Start Server
 app.listen(PORT, () => {

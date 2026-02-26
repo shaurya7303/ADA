@@ -3,7 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import './Sidebar.css';
-import { LayoutDashboard, UploadCloud, LineChart, BrainCircuit, Lightbulb, Database, Activity, UserRound, LogOut, Moon, Sun } from 'lucide-react';
+import { LayoutDashboard, UploadCloud, LineChart, BrainCircuit, Lightbulb, Database, Activity, UserRound, LogOut, Moon, Sun, ShieldAlert } from 'lucide-react';
 
 const Sidebar = () => {
     const { logout, user } = useAuth();
@@ -33,6 +33,11 @@ const Sidebar = () => {
                     <li>
                         <NavLink to="/analysis" className={({ isActive }) => isActive ? "active" : ""}>
                             <LineChart size={20} strokeWidth={1.5} /> Analysis
+                        </NavLink>
+                    </li>
+                    <li>
+                        <NavLink to="/anomaly" className={({ isActive }) => isActive ? "active" : ""}>
+                            <ShieldAlert size={20} strokeWidth={1.5} /> Anomalies
                         </NavLink>
                     </li>
                     <li>

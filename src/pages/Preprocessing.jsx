@@ -11,6 +11,7 @@ const Preprocessing = () => {
     const [engineerFeatures, setEngineerFeatures] = useState(false);
 
     const [isProcessing, setIsProcessing] = useState(false);
+    const [progress, setProgress] = useState(0);
     const [result, setResult] = useState(null);
     const [errorMsg, setErrorMsg] = useState(null);
 
@@ -22,33 +23,70 @@ const Preprocessing = () => {
 
     const handleRunPipeline = async () => {
         setIsProcessing(true);
+        setProgress(0);
         setErrorMsg(null);
         setResult(null);
 
         try {
-            const response = await fetch('/api/preprocess', {
+            // 1. Start Background Task
+            const startResponse = await fetch('/api/tasks/start', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    dataset,
-                    config: {
-                        targetColumn: targetVar || null,
-                        topK: parseInt(topK) || 10,
-                        engineerFeatures
+                    type: 'preprocess',
+                    payload: {
+                        dataset,
+                        config: {
+                            targetColumn: targetVar || null,
+                            topK: parseInt(topK) || 10,
+                            engineerFeatures
+                        }
                     }
                 })
             });
 
-            const data = await response.json();
+            const startData = await startResponse.json();
 
-            if (!response.ok) {
-                throw new Error(data.error || 'Failed to run preprocessing pipeline');
+            if (!startResponse.ok) {
+                throw new Error(startData.error || 'Failed to start preprocessing pipeline');
             }
 
-            setResult(data);
+            const taskId = startData.task_id;
+
+            // 2. Poll Status
+            const pollInterval = setInterval(async () => {
+                try {
+                    const statusRes = await fetch(`/api/tasks/status/${taskId}`);
+                    const statusData = await statusRes.json();
+
+                    if (statusData.progress !== undefined) {
+                        setProgress(statusData.progress);
+                    }
+
+                    if (statusData.status === 'completed') {
+                        clearInterval(pollInterval);
+
+                        // 3. Fetch Final Result
+                        const resultRes = await fetch(`/api/tasks/result/${taskId}`);
+                        const resultData = await resultRes.json();
+
+                        if (!resultRes.ok) throw new Error(resultData.error || 'Failed to fetch result');
+
+                        setResult(resultData);
+                        setIsProcessing(false);
+                    } else if (statusData.status === 'failed') {
+                        clearInterval(pollInterval);
+                        throw new Error(statusData.error || 'Pipeline failed during processing');
+                    }
+                } catch (err) {
+                    clearInterval(pollInterval);
+                    setErrorMsg(err.message);
+                    setIsProcessing(false);
+                }
+            }, 1000); // Poll every 1 second
+
         } catch (err) {
             setErrorMsg(err.message);
-        } finally {
             setIsProcessing(false);
         }
     };
@@ -164,6 +202,18 @@ const Preprocessing = () => {
                                 <Database size={48} className="mx-auto mb-4 opacity-50" />
                                 <h4 className="font-semibold text-lg mb-2">Awaiting Configuration</h4>
                                 <p className="text-sm">Select your strict Pipeline configuration controls on the left to begin cleaning and transforming your dataset.</p>
+                            </div>
+                        ) : isProcessing ? (
+                            <div className="text-center max-w-md mx-auto mt-20 flex flex-col gap-4">
+                                <Loader2 size={40} className="spin mx-auto text-[var(--accent-main)]" />
+                                <h4 className="font-semibold text-[var(--text-main)]">Executing Transformers...</h4>
+                                <div className="w-full bg-[var(--border-color)] rounded-full h-3 overflow-hidden shadow-inner">
+                                    <div
+                                        className="bg-gradient-to-r from-[var(--accent-main)] to-emerald-500 h-full transition-all duration-500 ease-out"
+                                        style={{ width: `${progress}%` }}
+                                    ></div>
+                                </div>
+                                <span className="text-xs font-mono text-[var(--text-muted)]">{progress}% Complete</span>
                             </div>
                         ) : result ? (
                             <div className="flex flex-col gap-8">

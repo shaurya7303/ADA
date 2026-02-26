@@ -1,5 +1,6 @@
 import { computeDescriptiveStats, generateCorrelationMatrix, getStrongestRelationships } from './statisticalLayer';
-import { trainModel, detectAnomalies } from './intelligenceLayer';
+import { trainModel } from './intelligenceLayer';
+import { runAnomalyDetection } from './anomaly_engine';
 import { generateExplanation } from './explanationLayer';
 
 /**
@@ -56,8 +57,8 @@ export const runAnalysis = (cleanedData, metadata, targetVariable = null) => {
         modelResults = trainModel(cleanedData, features, fallbackTarget);
     }
 
-    // 7. Anomaly Detection
-    const anomalies = detectAnomalies(cleanedData, numericOnlyColumns);
+    // 7. Anomaly Detection Engine
+    const anomalyEngineResults = runAnomalyDetection(cleanedData, metadata);
 
     const rawResults = {
         descriptiveStats,
@@ -65,7 +66,7 @@ export const runAnalysis = (cleanedData, metadata, targetVariable = null) => {
         correlationMatrix,
         topRelationships,
         modelResults,
-        anomalies
+        anomalies: anomalyEngineResults // Override with advanced framework payload
     };
 
     // 8. Explanation Layer Validation

@@ -20,6 +20,7 @@ const EDAStudio = () => {
 
     // Fetch State
     const [isComputing, setIsComputing] = useState(false);
+    const [progress, setProgress] = useState(0);
     const [results, setResults] = useState(null);
     const [errorMsg, setErrorMsg] = useState(null);
 
@@ -41,35 +42,72 @@ const EDAStudio = () => {
 
     const handleGenerate = async () => {
         setIsComputing(true);
+        setProgress(0);
         setErrorMsg(null);
         setResults(null);
 
         try {
-            const response = await fetch('/api/eda', {
+            // 1. Start Background Task
+            const startResponse = await fetch('/api/tasks/start', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    dataset,
-                    config: {
-                        graph_type: graphType,
-                        x_column: xColumn,
-                        y_column: yColumn || null,
-                        group_by: groupBy || null,
-                        aggregation
+                    type: 'eda',
+                    payload: {
+                        dataset,
+                        config: {
+                            graph_type: graphType,
+                            x_column: xColumn,
+                            y_column: yColumn || null,
+                            group_by: groupBy || null,
+                            aggregation
+                        }
                     }
                 })
             });
 
-            const data = await response.json();
+            const startData = await startResponse.json();
 
-            if (!response.ok) {
-                throw new Error(data.error || 'Failed to compute EDA');
+            if (!startResponse.ok) {
+                throw new Error(startData.error || 'Failed to start EDA task');
             }
 
-            setResults(data);
+            const taskId = startData.task_id;
+
+            // 2. Poll Status
+            const pollInterval = setInterval(async () => {
+                try {
+                    const statusRes = await fetch(`/api/tasks/status/${taskId}`);
+                    const statusData = await statusRes.json();
+
+                    if (statusData.progress !== undefined) {
+                        setProgress(statusData.progress);
+                    }
+
+                    if (statusData.status === 'completed') {
+                        clearInterval(pollInterval);
+
+                        // 3. Fetch Final Result
+                        const resultRes = await fetch(`/api/tasks/result/${taskId}`);
+                        const resultData = await resultRes.json();
+
+                        if (!resultRes.ok) throw new Error(resultData.error || 'Failed to fetch result');
+
+                        setResults(resultData);
+                        setIsComputing(false);
+                    } else if (statusData.status === 'failed') {
+                        clearInterval(pollInterval);
+                        throw new Error(statusData.error || 'Task failed during processing');
+                    }
+                } catch (err) {
+                    clearInterval(pollInterval);
+                    setErrorMsg(err.message);
+                    setIsComputing(false);
+                }
+            }, 1000); // Poll every 1 second
+
         } catch (err) {
             setErrorMsg(err.message);
-        } finally {
             setIsComputing(false);
         }
     };
@@ -254,6 +292,18 @@ const EDAStudio = () => {
                                 <Activity size={48} className="mx-auto mb-4 text-gray-300 dark:text-gray-700" />
                                 <h4 className="font-semibold text-lg mb-2">Configure Analysis</h4>
                                 <p className="text-muted text-sm">Select a graph type and strict column pairings to query the Backend Intelligence Engine.</p>
+                            </div>
+                        ) : isComputing ? (
+                            <div className="w-full max-w-md flex flex-col gap-4 text-center">
+                                <Loader2 size={40} className="spin mx-auto text-[var(--accent-main)]" />
+                                <h4 className="font-semibold text-[var(--text-main)]">Crunching Dataset...</h4>
+                                <div className="w-full bg-[var(--border-color)] rounded-full h-3 overflow-hidden shadow-inner">
+                                    <div
+                                        className="bg-gradient-to-r from-[var(--accent-main)] to-[var(--accent-dark)] h-full transition-all duration-500 ease-out"
+                                        style={{ width: `${progress}%` }}
+                                    ></div>
+                                </div>
+                                <span className="text-xs font-mono text-[var(--text-muted)]">{progress}% Complete</span>
                             </div>
                         ) : (
                             renderChart()
